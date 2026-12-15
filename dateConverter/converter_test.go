@@ -61,6 +61,12 @@ func TestEnglishToNepaliReturnsValidRecentNepaliDate(t *testing.T) {
 	assert.EqualValues(t, *date, [3]int{2079, 10, 14})
 }
 
+func TestEnglishToNepaliReturnsValid2081JesthaBoundaryDate(t *testing.T) {
+	date, err := dateConverter.EnglishToNepali(2024, 6, 14)
+	assert.Nil(t, err)
+	assert.EqualValues(t, *date, [3]int{2081, 2, 32})
+}
+
 func TestEnglishToNepaliReturnsValidFutureNepaliDate(t *testing.T) {
 	date, err := dateConverter.EnglishToNepali(2030, 11, 26)
 	assert.Nil(t, err)
