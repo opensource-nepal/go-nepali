@@ -85,6 +85,22 @@ func TestEnglishToNepaliForMaxEdgeDate(t *testing.T) {
 	assert.EqualValues(t, *date, [3]int{2099, 9, 16})
 }
 
+func TestEnglishToNepaliPartialYears(t *testing.T) {
+	first, err := dateConverter.EnglishToNepali(1943, 4, 14)
+	assert.NoError(t, err)
+	assert.Equal(t, &[3]int{2000, 1, 1}, first)
+
+	last, err := dateConverter.EnglishToNepali(2043, 4, 13)
+	assert.NoError(t, err)
+	assert.Equal(t, &[3]int{2099, 12, 30}, last)
+
+	for _, date := range [][3]int{{1943, 4, 13}, {2043, 4, 14}, {2043, 2, 29}} {
+		got, err := dateConverter.EnglishToNepali(date[0], date[1], date[2])
+		assert.Error(t, err, date)
+		assert.Nil(t, got, date)
+	}
+}
+
 // NepaliToEnglish
 
 func TestNepaliToEnglishReturnErrorOnMaxYearRange(t *testing.T) {
