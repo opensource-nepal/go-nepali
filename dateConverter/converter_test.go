@@ -6,6 +6,7 @@ package dateConverter_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/opensource-nepal/go-nepali/dateConverter"
 	"github.com/stretchr/testify/assert"
@@ -83,6 +84,39 @@ func TestEnglishToNepaliForMaxEdgeDate(t *testing.T) {
 	date, err := dateConverter.EnglishToNepali(2042, 12, 31)
 	assert.Nil(t, err)
 	assert.EqualValues(t, *date, [3]int{2099, 9, 16})
+}
+
+func TestEnglishToNepaliPartialYears(t *testing.T) {
+	first, err := dateConverter.EnglishToNepali(1943, 4, 14)
+	assert.NoError(t, err)
+	assert.Equal(t, &[3]int{2000, 1, 1}, first)
+
+	last, err := dateConverter.EnglishToNepali(2043, 4, 13)
+	assert.NoError(t, err)
+	assert.Equal(t, &[3]int{2099, 12, 30}, last)
+
+	for _, date := range [][3]int{{1943, 4, 13}, {2043, 4, 14}, {2043, 2, 29}} {
+		got, err := dateConverter.EnglishToNepali(date[0], date[1], date[2])
+		assert.Error(t, err, date)
+		assert.Nil(t, got, date)
+	}
+}
+
+func TestCalendarRoundTrip(t *testing.T) {
+	// Cover every Gregorian day, including leap days and both partial years.
+	first := time.Date(1943, 4, 14, 0, 0, 0, 0, time.UTC)
+	last := time.Date(2043, 4, 13, 0, 0, 0, 0, time.UTC)
+	for date := first; !date.After(last); date = date.AddDate(0, 0, 1) {
+		y, m, d := date.Date()
+		bs, err := dateConverter.EnglishToNepali(y, int(m), d)
+		if err != nil {
+			t.Fatalf("%v: %v", date, err)
+		}
+		ad, err := dateConverter.NepaliToEnglish(bs[0], bs[1], bs[2])
+		if err != nil || *ad != [3]int{y, int(m), d} {
+			t.Fatalf("%v → %v BS → %v AD: %v", date, *bs, ad, err)
+		}
+	}
 }
 
 // NepaliToEnglish

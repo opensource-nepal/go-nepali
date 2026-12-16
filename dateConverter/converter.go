@@ -6,10 +6,7 @@
 // y, m, d := NepaliToEnglish(2079, 10, 1)
 package dateConverter
 
-import (
-	"errors"
-	"math"
-)
+import "errors"
 
 // Reference date for conversion is 2000/01/01 BS and 1943/4/14 AD
 var npInitialYear int16 = 2000
@@ -127,11 +124,11 @@ var npMonthData = [100]NepaliMonthData{
 }
 
 func enMinYear() int {
-	return int(referenceEnDate[0]) + 1
+	return int(referenceEnDate[0])
 }
 
 func enMaxYear() int {
-	return int(referenceEnDate[0]) + len(npMonthData) - 1
+	return int(referenceEnDate[0]) + len(npMonthData)
 }
 
 func npMinYear() int {
@@ -180,7 +177,8 @@ func getDiffFromEnAbsoluteReference() int {
 
 // ENGLISH DATE CONVERSION
 
-// checks if english date in within range 1944 - 2042
+// The first and last Gregorian years are partial. EnglishToNepali checks
+// the exact endpoints when it counts days from the reference date.
 func checkEnglishDate(year int, month int, day int) bool {
 	if year < enMinYear() || year > enMaxYear() {
 		return false
@@ -188,10 +186,7 @@ func checkEnglishDate(year int, month int, day int) bool {
 	if month < 1 || month > 12 {
 		return false
 	}
-	if day < 1 || day > 31 {
-		return false
-	}
-	return true
+	return day >= 1 && day <= int(getEnMonths(year)[month-1])
 }
 
 // counts and returns total days from the date 0000-01-01
@@ -261,15 +256,11 @@ func EnglishToNepali(year int, month int, day int) (*[3]int, error) {
 
 	// DIFFERENCE
 	// calculating days count from the reference date
-	var difference int = int(
-		math.Abs(float64(
-			getTotalDaysFromEnglishDate(
-				year, month, day,
-			) - getTotalDaysFromEnglishDate(
-				int(referenceEnDate[0]), int(referenceEnDate[1]), int(referenceEnDate[2]),
-			),
-		)),
-	)
+	difference := getTotalDaysFromEnglishDate(year, month, day) -
+		getTotalDaysFromEnglishDate(int(referenceEnDate[0]), int(referenceEnDate[1]), int(referenceEnDate[2]))
+	if difference < 0 {
+		return nil, errors.New("date is out of range")
+	}
 
 	// YEAR
 	// Incrementing year until the difference remains less than 365
@@ -278,6 +269,9 @@ func EnglishToNepali(year int, month int, day int) (*[3]int, error) {
 		difference -= int(npMonthData[yearDataIndex].yearDays)
 		npYear += 1
 		yearDataIndex += 1
+		if yearDataIndex == len(npMonthData) {
+			return nil, errors.New("date is out of range")
+		}
 	}
 
 	// MONTH
