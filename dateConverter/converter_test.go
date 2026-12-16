@@ -6,6 +6,7 @@ package dateConverter_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/opensource-nepal/go-nepali/dateConverter"
 	"github.com/stretchr/testify/assert"
@@ -98,6 +99,23 @@ func TestEnglishToNepaliPartialYears(t *testing.T) {
 		got, err := dateConverter.EnglishToNepali(date[0], date[1], date[2])
 		assert.Error(t, err, date)
 		assert.Nil(t, got, date)
+	}
+}
+
+func TestCalendarRoundTrip(t *testing.T) {
+	// Cover every Gregorian day, including leap days and both partial years.
+	first := time.Date(1943, 4, 14, 0, 0, 0, 0, time.UTC)
+	last := time.Date(2043, 4, 13, 0, 0, 0, 0, time.UTC)
+	for date := first; !date.After(last); date = date.AddDate(0, 0, 1) {
+		y, m, d := date.Date()
+		bs, err := dateConverter.EnglishToNepali(y, int(m), d)
+		if err != nil {
+			t.Fatalf("%v: %v", date, err)
+		}
+		ad, err := dateConverter.NepaliToEnglish(bs[0], bs[1], bs[2])
+		if err != nil || *ad != [3]int{y, int(m), d} {
+			t.Fatalf("%v → %v BS → %v AD: %v", date, *bs, ad, err)
+		}
 	}
 }
 

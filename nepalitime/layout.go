@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/opensource-nepal/go-nepali/dateConverter"
 )
@@ -14,15 +15,26 @@ var shortMonths = [...]string{
 	"Bai", "Jes", "Asa", "Shr", "Bhd", "Asw", "Kar", "Man", "Pou", "Mag", "Fal", "Cha",
 }
 
-// Longer fields precede their prefixes, e.g. 15 (hour) before 1 (month).
-var layoutFields = [...]string{
-	"2006", "06", "January", "Jan", "01", "15", "1", "002", "__2", "_2", "02", "2",
-	"Monday", "Mon", "03", "3", "04", "4", "05", "5", "PM", "pm", "MST",
-	"-07:00:00", "-070000", "-07:00", "-0700", "-07",
-	"Z07:00:00", "Z070000", "Z07:00", "Z0700", "Z07",
+// Multi-character fields, longest match first. A single rune may itself
+// be a field (e.g. 1 for month), or just literal text.
+var layoutFields = map[byte][]string{
+	'0': {"002", "01", "02", "03", "04", "05", "06"},
+	'1': {"15"},
+	'2': {"2006"},
+	'_': {"__2", "_2"},
+	'J': {"January", "Jan"},
+	'M': {"Monday", "Mon", "MST"},
+	'P': {"PM"},
+	'p': {"pm"},
+	'-': {"-07:00:00", "-070000", "-07:00", "-0700", "-07"},
+	'Z': {"Z07:00:00", "Z070000", "Z07:00", "Z0700", "Z07"},
 }
 
-// layoutField returns the leading Go reference-time field or one literal byte.
+func isDigit(b byte) bool {
+	return b >= '0' && b <= '9'
+}
+
+// layoutField returns the leading Go reference-time field or one literal rune.
 func layoutField(layout string) string {
 	if layout == "" {
 		return ""
@@ -35,11 +47,11 @@ func layoutField(layout string) string {
 		for i < len(layout) && layout[i] == layout[1] {
 			i++
 		}
-		if i == len(layout) || layout[i] < '0' || layout[i] > '9' {
+		if i == len(layout) || !isDigit(layout[i]) {
 			return layout[:i]
 		}
 	}
-	for _, field := range layoutFields {
+	for _, field := range layoutFields[layout[0]] {
 		if !strings.HasPrefix(layout, field) {
 			continue
 		}
@@ -49,7 +61,8 @@ func layoutField(layout string) string {
 		}
 		return field
 	}
-	return layout[:1]
+	_, size := utf8.DecodeRuneInString(layout)
+	return layout[:size]
 }
 
 // Count calendar days at UTC midnight so Nepal's 1986 offset change cannot
@@ -77,40 +90,40 @@ func (obj *NepaliTime) FormatLayout(layout string) string {
 
 // FormatLayout is the formatter equivalent of [NepaliTime.FormatLayout].
 func (obj *NepaliFormatter) FormatLayout(layout string) string {
-	var result strings.Builder
-	result.Grow(len(layout))
+	var buf [64]byte
+	result := buf[:0]
 	nt := obj.nepaliTime
 	for len(layout) > 0 {
 		field := layoutField(layout)
 		switch field {
 		case "2006":
-			result.WriteString(obj.yearFull())
+			result = append(result, obj.yearFull()...)
 		case "06":
-			result.WriteString(obj.yearHalf())
+			result = append(result, obj.yearHalf()...)
 		case "January":
-			result.WriteString(obj.monthName())
+			result = append(result, obj.monthName()...)
 		case "Jan":
-			result.WriteString(shortMonths[nt.month-1])
+			result = append(result, shortMonths[nt.month-1]...)
 		case "01":
-			result.WriteString(obj.monthNumber())
+			result = append(result, obj.monthNumber()...)
 		case "1":
-			result.WriteString(obj.monthNumberNonzero())
+			result = append(result, obj.monthNumberNonzero()...)
 		case "02":
-			result.WriteString(obj.day_())
+			result = append(result, obj.day_()...)
 		case "2":
-			result.WriteString(obj.dayNonzero())
+			result = append(result, obj.dayNonzero()...)
 		case "_2":
-			fmt.Fprintf(&result, "%2d", nt.day)
+			result = fmt.Appendf(result, "%2d", nt.day)
 		case "002":
-			fmt.Fprintf(&result, "%03d", nt.yearDay())
+			result = fmt.Appendf(result, "%03d", nt.yearDay())
 		case "__2":
-			fmt.Fprintf(&result, "%3d", nt.yearDay())
+			result = fmt.Appendf(result, "%3d", nt.yearDay())
 		default:
 			// Weekday, clock, fractional seconds and zone describe the same
 			// instant in either calendar.
-			result.WriteString(nt.englishTime.Format(field))
+			result = nt.englishTime.AppendFormat(result, field)
 		}
 		layout = layout[len(field):]
 	}
-	return result.String()
+	return string(result)
 }

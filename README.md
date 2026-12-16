@@ -142,7 +142,12 @@ fmt.Println(nt.GetEnglishTime().Format(time.DateOnly))      // 2024-06-14
 - Parsing requires a year. `2006` reads four digits and `06` reads `00`–`99` as 2000–2099 BS. Omitted month and day default to 1; `002` and `__2` count days from 1 Baisakh.
 - `January` uses full Nepali month names. `Jan` uses `Bai`, `Jes`, `Asa`, `Shr`, `Bhd`, `Asw`, `Kar`, `Man`, `Pou`, `Mag`, `Fal`, `Cha`. `Mon` and `Monday` use English weekday names.
 - Times default to `Asia/Kathmandu`. An explicit offset or `Z` converts the result to Nepal time, which can change the date. `MST` accepts `NPT`, `UTC`, `GMT` and numeric names such as `+0545`.
+- Invalid dates, conflicting offsets and nonexistent local times return a `*time.ParseError`. For example, on 17 Poush 2042 (1 January 1986) clocks advanced to 00:15. The date alone is valid, but `00:05` on that date is not a valid Nepal time.
 - Use `nt.GetEnglishTime().Format(time.RFC3339)` for a Gregorian timestamp to send to other systems. `nt.FormatLayout(time.RFC3339)` uses the same layout with a **BS** date.
+
+Both conversion directions cover 1 Baisakh 2000 through 30 Chaitra 2099 BS
+(14 April 1943 through 13 April 2043). The table includes [provisional future
+dates](https://github.com/opensource-nepal/node-nepali-datetime/issues/121).
 
 #### Date Directives
 

@@ -14,6 +14,7 @@ import (
 // As in [time.Parse], the layout comes first. A year is required; 06 means
 // 2000–2099 BS. Missing month and day default to 1. Times without an explicit
 // offset are in Asia/Kathmandu. MST accepts NPT, UTC, GMT or a numeric ±hhmm.
+// Invalid dates, offsets and nonexistent local times return a [time.ParseError].
 func ParseLayout(layout, value string) (*NepaliTime, error) {
 	p := layoutParser{value: value}
 	for rest := layout; rest != ""; {
@@ -46,7 +47,9 @@ type layoutParser struct {
 	year, month, day, yearDay int
 	hour, min, sec, nsec      int
 	period                    string
-	zone                      *time.Location
+	hasClock                  bool
+	offsetSeconds             int // east of UTC
+	hasOffset, nepalZone      bool
 }
 
 func (p *layoutParser) consume(field, rest string) bool {
@@ -99,40 +102,15 @@ func (p *layoutParser) consume(field, rest string) bool {
 			}
 		}
 		return false
-	case "15":
-		p.hour = p.number(2, false)
-		return p.hour >= 0 && p.hour < 24
-	case "03", "3":
-		p.hour = p.number(2, field == "03")
-		return p.hour >= 1 && p.hour <= 12
-	case "04", "4":
-		p.min = p.number(2, field == "04")
-		return p.min >= 0 && p.min < 60
-	case "05", "5":
-		p.sec = p.number(2, field == "05")
-		if p.sec < 0 || p.sec >= 60 {
-			return false
-		}
-		// Go also accepts a fraction directly after seconds when omitted
-		// from the layout.
-		if !isFraction(layoutField(rest)) {
-			return p.fraction(".999999999")
-		}
-		return true
-	case "pm", "PM":
-		if (field == "PM" && p.take("AM")) || (field == "pm" && p.take("am")) {
-			p.period = "am"
-			return true
-		}
-		p.period = "pm"
-		return p.take(field)
+	case "15", "03", "3", "04", "4", "05", "5", "pm", "PM":
+		return p.clock(field, rest)
 	case "MST":
 		switch {
 		case p.take("NPT"):
+			p.nepalZone = true
 			return true
 		case p.take("UTC"), p.take("GMT"):
-			p.zone = time.UTC
-			return true
+			return p.setOffset(0)
 		default:
 			// The Kathmandu zone name in tzdata is numeric (+0545 or +0530).
 			return p.offset("-0700")
@@ -145,6 +123,35 @@ func (p *layoutParser) consume(field, rest string) bool {
 		return p.offset(field)
 	}
 	return p.take(field)
+}
+
+func (p *layoutParser) clock(field, rest string) bool {
+	p.hasClock = true
+	switch field {
+	case "15":
+		p.hour = p.number(2, false)
+		return p.hour >= 0 && p.hour < 24
+	case "03", "3":
+		p.hour = p.number(2, field == "03")
+		return p.hour >= 1 && p.hour <= 12
+	case "04", "4":
+		p.min = p.number(2, field == "04")
+		return p.min >= 0 && p.min < 60
+	case "pm", "PM":
+		if (field == "PM" && p.take("AM")) || (field == "pm" && p.take("am")) {
+			p.period = "am"
+			return true
+		}
+		p.period = "pm"
+		return p.take(field)
+	}
+	p.sec = p.number(2, field == "05")
+	if p.sec < 0 || p.sec >= 60 {
+		return false
+	}
+	// Go accepts a fraction immediately after seconds even when the
+	// layout doesn't specify one.
+	return isFraction(layoutField(rest)) || p.fraction(".999999999")
 }
 
 func (p *layoutParser) take(literal string) bool {
@@ -164,7 +171,7 @@ func (p *layoutParser) name(name string) bool {
 // number reads up to width digits, returning -1 on a missing or short field.
 func (p *layoutParser) number(width int, fixed bool) int {
 	i := 0
-	for i < width && i < len(p.value) && p.value[i] >= '0' && p.value[i] <= '9' {
+	for i < width && i < len(p.value) && isDigit(p.value[i]) {
 		i++
 	}
 	if i == 0 || (fixed && i < width) {
@@ -180,42 +187,64 @@ func isFraction(field string) bool {
 }
 
 func (p *layoutParser) fraction(field string) bool {
-	n := len(field)
-	if field[1] == '9' {
-		if len(p.value) < 2 || (p.value[0] != '.' && p.value[0] != ',') || p.value[1] < '0' || p.value[1] > '9' {
-			return true
-		}
-		n = 2
-		for n < len(p.value) && p.value[n] >= '0' && p.value[n] <= '9' {
-			n++
-		}
+	fixed := field[1] == '0'
+	if !isFraction(p.value) || !isDigit(p.value[1]) {
+		return !fixed
 	}
-	if len(p.value) < n {
+	// Check every digit, even beyond the nine kept at nanosecond precision.
+	digits := p.value[1:]
+	n := 0
+	for n < len(digits) && isDigit(digits[n]) && (!fixed || n < len(field)-1) {
+		n++
+	}
+	if fixed && n != len(field)-1 {
 		return false
 	}
-	t, err := time.Parse(field, p.value[:n])
-	if err != nil {
-		return false
+	p.hasClock = true
+	p.nsec, _ = strconv.Atoi(digits[:min(n, 9)])
+	for i := n; i < 9; i++ {
+		p.nsec *= 10
 	}
-	p.nsec = t.Nanosecond()
-	p.value = p.value[n:]
+	p.value = digits[n:]
 	return true
 }
 
 func (p *layoutParser) offset(field string) bool {
-	n := len(field)
-	if field[0] == 'Z' && strings.HasPrefix(p.value, "Z") {
-		n = 1
+	if field[0] == 'Z' && p.take("Z") {
+		return p.setOffset(0)
 	}
-	if len(p.value) < n {
+	sign := 1
+	if p.take("-") {
+		sign = -1
+	} else if !p.take("+") {
 		return false
 	}
-	t, err := time.ParseInLocation(field, p.value[:n], time.UTC)
-	if err != nil {
+
+	// Read hours, minutes and seconds directly. time.Parse normalizes +05:60
+	// and can interpret an offset of -00:00:01 as no offset at all.
+	seconds, unit := 0, 3600
+	for i := 1; i < len(field); i += 2 {
+		if field[i] == ':' {
+			if !p.take(":") {
+				return false
+			}
+			i++
+		}
+		part := p.number(2, true)
+		if part < 0 || part >= 60 || (i == 1 && part >= 24) {
+			return false
+		}
+		seconds += part * unit
+		unit /= 60
+	}
+	return p.setOffset(sign * seconds)
+}
+
+func (p *layoutParser) setOffset(seconds int) bool {
+	if p.hasOffset && p.offsetSeconds != seconds {
 		return false
 	}
-	p.zone = t.Location()
-	p.value = p.value[n:]
+	p.offsetSeconds, p.hasOffset = seconds, true
 	return true
 }
 
@@ -251,8 +280,20 @@ func (p *layoutParser) nepaliTime() (*NepaliTime, error) {
 		p.hour = 0
 	}
 	month, day := max(1, p.month), max(1, p.day)
-	if p.zone == nil {
-		return Date(p.year, month, day, p.hour, p.min, p.sec, p.nsec)
+	if !p.hasOffset || p.nepalZone {
+		nt, err := Date(p.year, month, day, p.hour, p.min, p.sec, p.nsec)
+		if err != nil {
+			return nil, err
+		}
+		// time.Date silently moves a clock in the 1986 gap forward by 15
+		// minutes. A date alone is still valid on that day.
+		if p.hasClock && (nt.Hour() != p.hour || nt.Minute() != p.min) {
+			return nil, errors.New("local time does not exist in Nepal")
+		}
+		if _, offset := nt.englishTime.Zone(); p.hasOffset && offset != p.offsetSeconds {
+			return nil, errors.New("offset does not match Nepal time")
+		}
+		return nt, nil
 	}
 
 	// Apply the offset to the corresponding Gregorian day. A zone change
@@ -261,5 +302,6 @@ func (p *layoutParser) nepaliTime() (*NepaliTime, error) {
 	if err != nil {
 		return nil, err
 	}
-	return FromEnglishTime(time.Date(date[0], time.Month(date[1]), date[2], p.hour, p.min, p.sec, p.nsec, p.zone))
+	wall := time.Date(date[0], time.Month(date[1]), date[2], p.hour, p.min, p.sec, p.nsec, time.UTC)
+	return FromEnglishTime(wall.Add(-time.Duration(p.offsetSeconds) * time.Second))
 }

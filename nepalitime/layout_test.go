@@ -62,6 +62,11 @@ func TestParseLayout(t *testing.T) {
 		{time.RFC3339, "2000-01-01T00:00:00+05:30", "2000-01-01 00:00:00"},
 		{time.RFC3339, "2000-01-01T23:00:00Z", "2000-01-02 04:30:00"},
 		{time.RFC3339, "2099-12-29T23:00:00Z", "2099-12-30 04:45:00"},
+		{"2006-01-02 15:04:05 -07:00:00", "2081-02-32 18:14:59 -00:00:01", "2081-03-01 00:00:00"},
+		{"2006 15:04:05 Z070000", "2081 00:00:00 +054501", "2080-12-30 23:59:59"},
+		{"2006 15:04 Z07", "2081 10:00 +05", "2081-01-01 10:45:00"},
+		{"2006 15:04 -0700 MST", "2081 10:30 +0545 NPT", "2081-01-01 10:30:00"},
+		{"2006 15:04 MST -0700", "2000 10:30 NPT +0530", "2000-01-01 10:30:00"},
 	} {
 		t.Run(tc.value, func(t *testing.T) {
 			got, err := nepalitime.ParseLayout(tc.layout, tc.value)
@@ -72,11 +77,20 @@ func TestParseLayout(t *testing.T) {
 	}
 }
 
-func TestParseLayoutImplicitFraction(t *testing.T) {
-	nt, err := nepalitime.ParseLayout(time.DateTime, "2081-02-32 18:05:07.0123456789")
-	require.NoError(t, err)
-	assert.Equal(t, 12345678, nt.Nanosecond())
-	assert.Equal(t, "18:05:07,012", nepalitime.NewFormatter(nt).FormatLayout("15:04:05,000"))
+func TestParseLayoutFraction(t *testing.T) {
+	for _, tc := range []struct {
+		layout, value string
+		nanoseconds   int
+	}{
+		{"", ".0123456789", 12345678}, // implicit, truncated to nanoseconds
+		{".000", ",012", 12000000},
+		{".999", ".1", 100000000},
+		{".999", "", 0},
+	} {
+		nt, err := nepalitime.ParseLayout(time.DateTime+tc.layout, "2081-02-32 18:05:07"+tc.value)
+		require.NoError(t, err, tc.value)
+		assert.Equal(t, tc.nanoseconds, nt.Nanosecond(), tc.value)
+	}
 }
 
 func TestLayoutYearDayAfterOffsetChange(t *testing.T) {
@@ -85,6 +99,23 @@ func TestLayoutYearDayAfterOffsetChange(t *testing.T) {
 	nt, err := nepalitime.Date(2042, 9, 18, 0, 0, 0, 0)
 	require.NoError(t, err)
 	assert.Equal(t, "2042-265", nt.FormatLayout("2006-002"))
+}
+
+func TestParseLayoutKathmanduClockChange(t *testing.T) {
+	// 1 January 1986 began at 00:15 in Kathmandu. A date without a clock
+	// is valid, but an explicit 00:14:59 never occurred in Nepal.
+	day, err := nepalitime.ParseLayout(time.DateOnly, "2042-09-17")
+	require.NoError(t, err)
+	assert.Equal(t, "2042-09-17 00:15:00", day.String())
+
+	_, err = nepalitime.ParseLayout(time.DateTime, "2042-09-17 00:14:59")
+	require.Error(t, err)
+	_, err = nepalitime.ParseLayout("2006-01-02 15:04 MST", "2042-09-17 00:00 NPT")
+	require.Error(t, err)
+
+	instant, err := nepalitime.ParseLayout(time.RFC3339, "2042-09-17T00:00:00+05:30")
+	require.NoError(t, err)
+	assert.True(t, instant.GetEnglishTime().Equal(day.GetEnglishTime()))
 }
 
 func TestLayoutRoundTrip(t *testing.T) {
@@ -129,7 +160,15 @@ func TestParseLayoutRejectsInvalidInput(t *testing.T) {
 		{time.DateTime, "2081-02-32 12:00:60"},
 		{"2006 15:04:05.000", "2081 12:34:56.1"},
 		{"2006 15:04:05.000", "2081 12:34:56.12x"},
+		{"2006 05.0000000000", "2081 05.123456789X"},
 		{time.RFC3339, "2081-02-32T12:00:00+25:00"},
+		{time.RFC3339, "2081-02-32T12:00:00+24:01"},
+		{time.RFC3339, "2081-02-32T12:00:00+05:60"},
+		{time.RFC3339, "2081-02-32T12:00:00+05-45"},
+		{"2006 -070000", "2081 +054560"},
+		{"2006 MST -0700", "2081 UTC +0545"},
+		{"2006 -0700 MST", "2081 +0545 UTC"},
+		{"2006 MST -0700", "2081 NPT +0530"},
 		{time.RFC3339, "2081-03-32T12:00:00Z"},
 		{time.RFC3339, "2000-01-01T00:00:00+06:00"},
 		{time.RFC3339, "2099-12-30T23:00:00Z"},
