@@ -5,87 +5,109 @@
 [![Release](https://img.shields.io/github/v/release/opensource-nepal/go-nepali?label=Latest)](https://github.com/opensource-nepal/go-nepali/releases)
 [![License](https://img.shields.io/github/license/opensource-nepal/go-nepali?label=License)](https://github.com/opensource-nepal/go-nepali/blob/main/LICENSE)
 
+Convert between Bikram Sambat (BS) and Gregorian dates in Go. This project
+is based on [py-nepali](https://github.com/opensource-nepal/py-nepali).
 
-This is a `golang` implementation of the package from [opensource-nepal](https://github.com/opensource-nepal)'s `python` package [nepali](https://github.com/opensource-nepal/py-nepali).
-
-We'll try to include all the features provided in the aforementioned package. We'll be releasing features in parts to support all or most features given by `go`'s `time` package.
+- Use [nepalitime](https://pkg.go.dev/github.com/opensource-nepal/go-nepali/nepalitime)
+  for dates and times in `Asia/Kathmandu`, including parsing and formatting.
+- Use [dateConverter](https://pkg.go.dev/github.com/opensource-nepal/go-nepali/dateConverter)
+  when you only need a year, month and day. Both packages count months from 1.
 
 ### Installing
 
-To install this package use `go get`
+From a directory with a `go.mod` file, add the package you need:
 
 ```shell
-$ go get -u github.com/opensource-nepal/go-nepali
+go get github.com/opensource-nepal/go-nepali/nepalitime
+go get github.com/opensource-nepal/go-nepali/dateConverter
 ```
 
-Or if there is some error then, use `go install`
+### Quick start
 
-```shell
-$ go install github.com/opensource-nepal/go-nepali
+The same instant can fall on different dates in UTC and Nepal. Save this as
+`main.go` and run `go run .` to see the start of the BS year 2081:
+
+```go
+package main
+
+import (
+    "fmt"
+    "log"
+    "time"
+
+    "github.com/opensource-nepal/go-nepali/nepalitime"
+)
+
+func main() {
+    instant := time.Date(2024, time.April, 12, 18, 15, 0, 0, time.UTC)
+    nt, err := nepalitime.FromEnglishTime(instant)
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    fmt.Println(nt)                                      // 2081-01-01 00:00:00
+    fmt.Println(nt.Format("%A, %-d %B %Y"))              // Saturday, 1 Baisakh 2081
+    fmt.Println(nt.GetEnglishTime().Format(time.RFC3339)) // 2024-04-13T00:00:00+05:45
+}
 ```
 
-#### Usage
+`FromEnglishTime` converts the instant to Nepal time before looking up the
+BS date. Use `GetEnglishTime().UTC()` to recover the UTC timestamp. In a
+minimal container without a time zone database, include `import _ "time/tzdata"`
+in your application.
 
-_NOTE: Currently this package is in beta version, so it only includes basic features like date conversion, formatting and parsing. Also, the output is read-only._
+### Usage
 
-In this package, we provide 2 `go` packages, `nepalitime` and `dateConverter`.
+See the [runnable examples](nepalitime/example_test.go) for day 32, invalid
+dates, parsing and date arithmetic. Run them with `go test ./nepalitime -run Example`
+from the root of this repository.
 
-1. `nepalitime`: The functionalities provided in `nepalitime` are described below:
+1. `nepalitime`
 
-   1. To get a `NepaliTime` object:
+   1. Create a BS date with `Date(year, month, day, hour, minute, second, nanosecond)`.
+      Check the error before using the result. For example, Jestha has 32 days
+      in 2081, but Baisakh has only 31.
 
       ```go
-      import "github.com/opensource-nepal/go-nepali/nepalitime"
-
-      npTime, err := nepalitime.Date(2079,  10,  15,  14,  29,  6,  7)
+      nt, err := nepalitime.Date(2081, 2, 32, 14, 29, 6, 0)
+      if err != nil {
+          log.Fatal(err)
+      }
+      fmt.Println(nt.Date())  // 2081 2 32
+      fmt.Println(nt.Clock()) // 14 29 6
       ```
 
-      The `err` object could containing error if you pass in errorneous values into the `Date` function.
-      
-      Once you have the `NepaliTime` object, you will be able to access methods, some of which are described below:
-      1. `GetEnglishTime()` -> Returns the corresponding English time
-      2. `Date()` -> Returns year, month and day as separate return values
-      3. `Clock()` -> Returns hour, minute and second as separate return values
+      Individual fields are also available through `Year`, `Month`, `Day`,
+      `Weekday`, `Hour`, `Minute`, `Second` and `Nanosecond`.
 
-   2. If you already have a `time.Time` object then, you can get the corresponding `NepaliTime` object using the function `FromEnglishTime`:
+   2. Use `GetNepaliLocation()` when the input is a Gregorian date and a local
+      Nepal clock reading. For an existing `time.Time` in any zone, pass it
+      directly to `FromEnglishTime`.
 
       ```go
-      import "github.com/opensource-nepal/go-nepali/nepalitime"
-
-      // just to ensure that the timezone is Asia/Kathmandu
-      // else the time will be adjusted accordingly
-      enTime := time.Date(2023, 1, 29, 14, 29, 6, 7, nepalitime.GetNepaliLocation())
-      nt, err := nepalitime.FromEnglishTime(enTime)
+      local := time.Date(2024, time.June, 14, 14, 29, 6, 0, nepalitime.GetNepaliLocation())
+      nt, err := nepalitime.FromEnglishTime(local)
       ```
 
    3. To parse a date string into a `NepaliTime` object the `Parse` function can be used. This is the Nepali equivalent of the `time.Parse` function of go but instead of using the time parsing format of `Mon Jan 2 15:04:05 -0700 MST 2006` we decided to go with the `%Y/%m/%d` style parsing. We intend on supporting the go style formatting in the upcoming releases. Please see [directives](#date-directives) section to know which directives we support.
 
       ```go
-      import "github.com/opensource-nepal/go-nepali/nepalitime"
-
-      datetimeStr := "2079/10/14"
-      format := "%Y/%m/%d"
-
-      npTime, err := nepalitime.Parse(datetimeStr, format)
+      nt, err := nepalitime.Parse("2081/02/32 06:05 PM", "%Y/%m/%d %I:%M %p")
+      if err != nil {
+          log.Fatal(err)
+      }
+      fmt.Println(nt.Format("%Y-%m-%d %H:%M")) // 2081-02-32 18:05
       ```
 
-   4. To get current Nepali time:
+      `Parse` requires a year. `%y` maps `00`–`99` to 2000–2099 BS. Omitted
+      month and day default to 1, and omitted clock fields default to zero.
 
-      ```go
-      import "github.com/opensource-nepal/go-nepali/nepalitime"
+   4. `nepalitime.Now()` returns the current BS date and time in Nepal.
+      `nepalitime.GetCurrentEnglishTime()` returns the current Gregorian
+      `time.Time` in the same location.
 
-      npTime := nepalitime.Now()
-      ```
-
-   5. To get the current English time in Nepal:
-
-      ```go
-      import "github.com/opensource-nepal/go-nepali/nepalitime"
-
-      enTime := nepalitime.GetCurrentEnglishTime()
-      ```
-   
-   6. To format the `NepaliTime` object to a string that you want.
+   5. Use `Format` to display a BS date with [percent directives](#date-directives).
+      Use `GetEnglishTime().Format(time.RFC3339)` for a Gregorian timestamp.
       ```go
       
       import (
@@ -93,59 +115,51 @@ In this package, we provide 2 `go` packages, `nepalitime` and `dateConverter`.
         "github.com/opensource-nepal/go-nepali/nepalitime"
       )
       
-      npTime, _ := nepalitime.Date(2079,  10,  15,  14,  29,  6,  7, 123)
+      npTime, _ := nepalitime.Date(2079, 10, 15, 14, 29, 6, 123)
       fmt.Println(npTime.Format("%Y/%m/%d %H:%M:%S:%f"))
       ```
       _Please see [directives](#date-directives) section to know which directives we support._
 
-2. `dateConverter`: The functionalities provided in `dateConverter` are described below:
+2. The `dateConverter` functions return a pointer to a `[3]int` containing
+   the year, month and day. Check the error before using the result.
 
-   1. This is one of the core functionalities in which an English date(not an object) is converted to Nepali date in parts i.e. year, month, day in an array:
-
-      ```go
-      import "github.com/opensource-nepal/go-nepali/dateConverter"
-
-      // npDate is an array of 3 length which contains
-      // year, month and day sequential form
-      npDate, err := dateConverter.EnglishToNepali(2023, 1, 28)
-      ```
-
-   2. To convert a Nepali date(not an object) to English date in parts i.e. year, month, day in an array:
-
-      ```go
-      import "github.com/opensource-nepal/go-nepali/dateConverter"
-
-      // enDate is an array of 3 length which contains
-      // year, month and day sequential form
-      enDate, err := dateConverter.NepaliToEnglish(2087, 8, 10)
-      ```
+   ```go
+   bs, err := dateConverter.EnglishToNepali(2024, 6, 14)
+   if err != nil {
+       log.Fatal(err)
+   }
+   fmt.Println(*bs) // [2081 2 32]
+   ad, err := dateConverter.NepaliToEnglish(bs[0], bs[1], bs[2])
+   if err != nil {
+       log.Fatal(err)
+   }
+   fmt.Println(*ad) // [2024 6 14]
+   ```
 
 #### Date Directives
 
 | Directive | Meaning                                                  | Example                                  |
 |-----------|----------------------------------------------------------|------------------------------------------|
-| `%d`      | Day of the month as a zero-padded decimal number.        | 01, 02, …, 31                            |
-| `%-d`     | Day of the month as a decimal number.                    | 1, 2, …, 31                              |
+| `%d`      | Day of the month as a zero-padded decimal number.        | 01, 02, …, 32                            |
+| `%-d`     | Day of the month as a decimal number.                    | 1, 2, …, 32                              |
 | `%m`      | Month as a zero-padded decimal number.                   | 01, 02, …, 12                            |
 | `%-m`     | Month as a decimal number.                               | 1, 2, …, 12                              |
 | `%B`      | Month as a string                                        | Baisakh, Jestha, ..., Chaitra            |
 | `%A`      | Full name of day of the week                             | Sunday, Monday, ..., Saturday            |
-| `%a`      | Half name of day of the week                             | Sun, Mon, ..., Sat                       |
+| `%a`      | Abbreviated weekday name (formatting only).              | Sun, Mon, ..., Sat                       |
 | `%y`      | Year without century as a zero-padded decimal number.    | 00, 01, …, 99                            |
-| `%-y`     | Year without century as a decimal number.                | 0, 1, …, 99                              |
-| `%Y`      | Year with century as a zero-padded decimal number.       | 0001, 0002, …, 2078, 2079, …, 9998, 9999 |
-| `%-Y`     | Year with century as a decimal number.                   | 1, 2, …, 2078, 2079, …, 9998, 9999       |
+| `%Y`      | Four-digit BS year.                                      | 2000, 2001, …, 2099                      |
 | `%H`      | Hour (24-hour clock) as a zero-padded decimal number.    | 00, 01, …, 23                            |
 | `%-H`     | Hour (24-hour clock) as a decimal number.                | 0, 1, …, 23                              |
 | `%I`      | Hour (12-hour clock) as a zero-padded decimal number.    | 01, 02, …, 12                            |
 | `%-I`     | Hour (12-hour clock) as a decimal number.                | 1, 2, …, 12                              |
-| `%p`      | Locale’s equivalent of either AM or PM.                  | AM, PM (en_US);<br><br>am, pm (de_DE)    |
+| `%p`      | AM or PM, used with the 12-hour clock.                  | AM, PM                                  |
 | `%M`      | Minute as a zero-padded decimal number.                  | 00, 01, …, 59                            |
 | `%-M`     | Minute as a decimal number.                              | 0, 1, …, 59                              |
 | `%S`      | Second as a zero-padded decimal number.                  | 00, 01, …, 59                            |
 | `%-S`     | Second as a decimal number.                              | 0, 1, …, 59                              |
-| `%f`      | Nanosecond as a decimal number, zero-padded to 6 digits. | 000000, 000001, …, 999999                |
-| `%-f`     | Nanosecond as a decimal number.                          | 0, 1, …, 999999                          |
+| `%f`      | Nanoseconds, printed with at least six digits.           | 000000, 000123, 123456789                |
+| `%-f`     | Unpadded nanoseconds (formatting only).                  | 0, 123, 123456789                        |
 | `%%`      | A literal `'%'` character.                               | %                                        |
 
 ## Contribution

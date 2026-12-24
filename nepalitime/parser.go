@@ -10,7 +10,10 @@ import (
 
 var nepaliTimeReCache *nepaliTimeRegex
 
-// Parse is equivalent to time.Parse()
+// Parse reads a BS date and time in Nepal using percent directives.
+// The value comes first, followed by the format. A year is required:
+// %Y reads four digits, and %y reads 00–99 as 2000–2099 BS.
+// Omitted month and day default to 1. Omitted clock fields default to zero.
 func Parse(datetimeStr string, format string) (*NepaliTime, error) {
 	nepalitime, err := validate(datetimeStr, format)
 

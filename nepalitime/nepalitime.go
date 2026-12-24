@@ -1,4 +1,8 @@
-// Package nepalitime provides nepali time functionality equivalent to time package.
+// Package nepalitime represents Bikram Sambat (BS) dates and times in Asia/Kathmandu.
+//
+// Use [Date] or [Parse] for BS dates, [FromEnglishTime] for an existing
+// [time.Time], and [Now] for the current time in Nepal. To compare instants
+// or do arithmetic, use [NepaliTime.GetEnglishTime].
 package nepalitime
 
 import (
@@ -6,9 +10,8 @@ import (
 	"time"
 )
 
-// NOTE:
-// Only Date() and FromEnglishTime() from utils are supposed to create NepaliTime object
-
+// NepaliTime pairs a BS date with its Gregorian time in Nepal.
+// Construct a value with [Date], [Parse], [FromEnglishTime] or [Now].
 type NepaliTime struct {
 	// note that these members represent nepali values
 	year        int
@@ -17,7 +20,7 @@ type NepaliTime struct {
 	englishTime *time.Time
 }
 
-// String returns a string representing the duration in the form "2079-10-06 01:00:05"
+// String returns the BS date and local time to the second, as in "2079-10-06 01:00:05".
 func (obj *NepaliTime) String() string {
 	h, m, s := obj.Clock()
 	return fmt.Sprintf(
@@ -31,12 +34,12 @@ func (obj *NepaliTime) String() string {
 	)
 }
 
-// Get's the corresponding english time
+// GetEnglishTime returns the same instant as a Gregorian [time.Time] in Asia/Kathmandu.
 func (obj *NepaliTime) GetEnglishTime() time.Time {
 	return *obj.englishTime
 }
 
-// Date returns the year, month, and day
+// Date returns the BS year, month (1–12) and day (1–32, depending on the month).
 func (obj *NepaliTime) Date() (year, month, day int) {
 	return obj.year, obj.month, obj.day
 }
@@ -46,7 +49,7 @@ func (obj *NepaliTime) Year() int {
 	return obj.year
 }
 
-// Month returns the month of the year.
+// Month returns the BS month, from 1 (Baisakh) through 12 (Chaitra).
 func (obj *NepaliTime) Month() int {
 	return obj.month
 }
@@ -90,7 +93,8 @@ func (obj *NepaliTime) Nanosecond() int {
 	return obj.englishTime.Nanosecond()
 }
 
-// formats the nepalitime object into the passed format
+// Format returns the BS date and local time using percent directives.
+// For example, "%Y-%m-%d %H:%M:%S" produces the same output as [NepaliTime.String].
 func (obj *NepaliTime) Format(format string) string {
 	formatter := NewFormatter(obj)
 
