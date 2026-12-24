@@ -7,6 +7,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestFormatNepaliText(t *testing.T) {
+	got := globalNepaliTime.Format("मिति: %Y-%m-%d (%%) समय: %H:%M")
+	assert.Equal(t, "मिति: 2079-10-14 (%) समय: 16:23", got)
+}
+
 func TestNepaliFormatterFormatYmdSlash(t *testing.T) {
 	formatter := nepalitime.NewFormatter(globalNepaliTime)
 	res := formatter.Format("%Y/%m/%d")
