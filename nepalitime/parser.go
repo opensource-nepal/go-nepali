@@ -162,7 +162,7 @@ func transform(data map[string]string) (map[string]int, error) {
 		} else if key == "B" {
 			intVal := 0
 			for i, m := range constants.NepaliMonths {
-				if m == val {
+				if strings.EqualFold(m, val) {
 					intVal = i + 1
 					break
 				}

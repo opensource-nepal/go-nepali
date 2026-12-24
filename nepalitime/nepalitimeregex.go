@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/opensource-nepal/go-nepali/constants"
 )
 
 type nepaliTimeRegex struct {
@@ -35,8 +37,9 @@ func newNepaliTimeRegex() *nepaliTimeRegex {
 		"y": `(?P<y>\d\d)`,
 		"Y": `(?P<Y>\d\d\d\d)`,
 		"z": `(?P<z>[+-]\d\d:?[0-5]\d(:?[0-5]\d(\.\d{1,6})?)?|(?-i:Z))`,
-		"B": `(?P<B>Baisakh|Jestha|Ashadh|Shrawan|Bhadra|Ashwin|Kartik|Mangsir|Poush|Magh|Falgun|Chaitra")`,
-		"A": `(?P<B>Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)`,
+		"B": `(?P<B>` + strings.Join(constants.NepaliMonths[:], "|") + `)`,
+		// Like time.Parse, check the weekday spelling without changing the date.
+		"A": `(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)`,
 		// "b": obj.__seqToRE(EnglishChar.months, "b"),
 		// "p": obj.__seqToRE(("AM", "PM",), "p"),
 		// TODO: implement for the above commented directives

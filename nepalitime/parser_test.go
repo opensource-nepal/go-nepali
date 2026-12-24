@@ -79,6 +79,40 @@ func TestParserWithdBYSlashForm(t *testing.T) {
 	assert.Nil(t, err, "error should be nil")
 }
 
+func TestParseNamedDates(t *testing.T) {
+	for _, tc := range []struct {
+		value, format, want string
+	}{
+		{"01 Chaitra 2081", "%d %B %Y", "2081-12-01 00:00:00"},
+		{"2081-02-32 Friday", "%Y-%m-%d %A", "2081-02-32 00:00:00"},
+		{"Friday, 32 JESTHA 2081", "%A, %d %B %Y", "2081-02-32 00:00:00"},
+		{"32 Jestha 2081, Friday", "%d %B %Y, %A", "2081-02-32 00:00:00"},
+	} {
+		got, err := nepalitime.Parse(tc.value, tc.format)
+		if assert.NoError(t, err, tc.value) {
+			assert.Equal(t, tc.want, got.String(), tc.value)
+		}
+	}
+
+	_, err := nepalitime.Parse("2081-02-32 Funday", "%Y-%m-%d %A")
+	assert.Error(t, err)
+}
+
+func TestNamedDateRoundTrip(t *testing.T) {
+	const format = "मिति: %d %B %Y, %A %I:%M %p"
+	for month := 1; month <= 12; month++ {
+		date, err := nepalitime.Date(2081, month, 1, 12, 30, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := date.Format(format)
+		got, err := nepalitime.Parse(text, format)
+		if assert.NoError(t, err, text) {
+			assert.Equal(t, date.String(), got.String(), text)
+		}
+	}
+}
+
 func TestParserWithmdYSlashForm(t *testing.T) {
 	// 2079 magh 14
 	datetimeStr := "10/14/2079"
