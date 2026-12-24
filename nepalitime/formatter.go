@@ -203,13 +203,10 @@ func (obj *NepaliFormatter) hour12Nonzero() string {
 
 // %p
 func (obj *NepaliFormatter) ampm() string {
-	ampm := "AM"
-
-	if obj.nepaliTime.Hour() > 12 {
-		ampm = "PM"
+	if obj.nepaliTime.Hour() >= 12 {
+		return "PM"
 	}
-
-	return ampm
+	return "AM"
 }
 
 // %M

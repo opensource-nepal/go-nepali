@@ -12,6 +12,25 @@ func TestFormatNepaliText(t *testing.T) {
 	assert.Equal(t, "मिति: 2079-10-14 (%) समय: 16:23", got)
 }
 
+func TestFormatTwelveHourClock(t *testing.T) {
+	for _, tc := range []struct {
+		hour int
+		want string
+	}{
+		{0, "12:30 AM"},
+		{11, "11:30 AM"},
+		{12, "12:30 PM"},
+		{13, "01:30 PM"},
+		{23, "11:30 PM"},
+	} {
+		date, err := nepalitime.Date(2081, 2, 32, tc.hour, 30, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, tc.want, date.Format("%I:%M %p"), "hour %d", tc.hour)
+	}
+}
+
 func TestNepaliFormatterFormatYmdSlash(t *testing.T) {
 	formatter := nepalitime.NewFormatter(globalNepaliTime)
 	res := formatter.Format("%Y/%m/%d")
