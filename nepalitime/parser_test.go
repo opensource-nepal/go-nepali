@@ -46,6 +46,21 @@ func TestParseConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
+func TestParseIncompleteDirective(t *testing.T) {
+	for _, format := range []string{"%", "%-", "%Y%", "%Y%-"} {
+		got, err := nepalitime.Parse("2081", format)
+		assert.Error(t, err, "format %q", format)
+		assert.Nil(t, got)
+	}
+}
+
+func TestParseLiteralBackslash(t *testing.T) {
+	got, err := nepalitime.Parse(`2081\02\32`, `%Y\%m\%d`)
+	if assert.NoError(t, err) {
+		assert.Equal(t, "2081-02-32 00:00:00", got.String())
+	}
+}
+
 func TestParserWithymdSlashFormat(t *testing.T) {
 	// 2079 magh 14
 	datetimeStr := "79/10/14"
