@@ -16,37 +16,28 @@ type NepaliFormatter struct {
 }
 
 func (obj *NepaliFormatter) Format(format string) string {
-	index, num, timeStr := 0, len(format), ""
-
-	for index < num {
-		char := string(format[index])
-		index++
-
-		if char == "%" && index < num {
-			char = string(format[index])
-
-			if char == "%" {
-				timeStr += char
-			} else if char == "-" {
-				specialChar := char
-
-				if (index + 1) < num {
-					index++
-					char = string(format[index])
-					res := obj.getFormatString(specialChar + char)
-					timeStr += res
-				}
-			} else {
-				res := obj.getFormatString(char)
-				timeStr += res
-			}
-			index++
-		} else {
-			timeStr += char
+	var result strings.Builder
+	result.Grow(len(format))
+	for i := 0; i < len(format); i++ {
+		// Copy literal bytes unchanged, including those in UTF-8 text.
+		if format[i] != '%' || i+1 == len(format) {
+			result.WriteByte(format[i])
+			continue
 		}
-	}
 
-	return timeStr
+		i++
+		if format[i] == '%' {
+			result.WriteByte('%')
+			continue
+		}
+
+		start := i
+		if format[i] == '-' && i+1 < len(format) {
+			i++
+		}
+		result.WriteString(obj.getFormatString(format[start : i+1]))
+	}
+	return result.String()
 }
 
 // utility method that operates based on the type of directive
@@ -212,13 +203,10 @@ func (obj *NepaliFormatter) hour12Nonzero() string {
 
 // %p
 func (obj *NepaliFormatter) ampm() string {
-	ampm := "AM"
-
-	if obj.nepaliTime.Hour() > 12 {
-		ampm = "PM"
+	if obj.nepaliTime.Hour() >= 12 {
+		return "PM"
 	}
-
-	return ampm
+	return "AM"
 }
 
 // %M
