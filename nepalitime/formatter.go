@@ -7,14 +7,17 @@ import (
 	"github.com/opensource-nepal/go-nepali/constants"
 )
 
+// NewFormatter creates a formatter for nepaliTime.
 func NewFormatter(nepaliTime *NepaliTime) *NepaliFormatter {
 	return &NepaliFormatter{nepaliTime: nepaliTime}
 }
 
+// NepaliFormatter formats a [NepaliTime] using percent directives.
 type NepaliFormatter struct {
 	nepaliTime *NepaliTime
 }
 
+// Format uses the same directives as [NepaliTime.Format].
 func (obj *NepaliFormatter) Format(format string) string {
 	index, num, timeStr := 0, len(format), ""
 
