@@ -8,7 +8,7 @@ import (
 	"github.com/opensource-nepal/go-nepali/constants"
 )
 
-var nepaliTimeReCache *nepaliTimeRegex
+var nepaliTimeRe = newNepaliTimeRegex()
 
 // Parse is equivalent to time.Parse()
 func Parse(datetimeStr string, format string) (*NepaliTime, error) {
@@ -19,14 +19,6 @@ func Parse(datetimeStr string, format string) (*NepaliTime, error) {
 	}
 
 	return nepalitime, nil
-}
-
-func getNepaliTimeReObject() *nepaliTimeRegex {
-	if nepaliTimeReCache == nil {
-		nepaliTimeReCache = newNepaliTimeRegex()
-	}
-
-	return nepaliTimeReCache
 }
 
 // validates datetimeStr with the format
@@ -80,7 +72,7 @@ func validate(datetimeStr string, format string) (*NepaliTime, error) {
 //		"d": 12,
 //	}
 func extract(datetimeStr string, format string) (map[string]string, error) {
-	reCompiledFormat, err := getNepaliTimeReObject().compile(format)
+	reCompiledFormat, err := nepaliTimeRe.compile(format)
 
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package nepalitime_test
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/opensource-nepal/go-nepali/nepalitime"
@@ -25,6 +26,24 @@ func TestParseWithYmdSlashFormat(t *testing.T) {
 
 	assert.Equal(t, expected, got.String(), fmt.Sprintf("expected: %s - got: %s", expected, got))
 	assert.Nil(t, err, "error should be nil")
+}
+
+func TestParseConcurrent(t *testing.T) {
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			got, err := nepalitime.Parse("2081-02-32", "%Y-%m-%d")
+			if assert.NoError(t, err) {
+				assert.Equal(t, "2081-02-32 00:00:00", got.String())
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
 }
 
 func TestParserWithymdSlashFormat(t *testing.T) {
