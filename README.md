@@ -58,7 +58,7 @@ In this package, we provide 2 `go` packages, `nepalitime` and `dateConverter`.
       nt, err := nepalitime.FromEnglishTime(enTime)
       ```
 
-   3. To parse a date string into a `NepaliTime` object the `Parse` function can be used. This is the Nepali equivalent of the `time.Parse` function of go but instead of using the time parsing format of `Mon Jan 2 15:04:05 -0700 MST 2006` we decided to go with the `%Y/%m/%d` style parsing. We intend on supporting the go style formatting in the upcoming releases. Please see [directives](#date-directives) section to know which directives we support.
+   3. Use `Parse(value, format)` for [percent directives](#date-directives) or `ParseLayout(layout, value)` for [Go time layouts](#go-time-layouts).
 
       ```go
       import "github.com/opensource-nepal/go-nepali/nepalitime"
@@ -93,7 +93,7 @@ In this package, we provide 2 `go` packages, `nepalitime` and `dateConverter`.
         "github.com/opensource-nepal/go-nepali/nepalitime"
       )
       
-      npTime, _ := nepalitime.Date(2079,  10,  15,  14,  29,  6,  7, 123)
+      npTime, _ := nepalitime.Date(2079, 10, 15, 14, 29, 6, 123)
       fmt.Println(npTime.Format("%Y/%m/%d %H:%M:%S:%f"))
       ```
       _Please see [directives](#date-directives) section to know which directives we support._
@@ -120,12 +120,41 @@ In this package, we provide 2 `go` packages, `nepalitime` and `dateConverter`.
       enDate, err := dateConverter.NepaliToEnglish(2087, 8, 10)
       ```
 
+#### Go time layouts
+
+Use the same [reference time](https://pkg.go.dev/time#Layout) as Go's `time` package.
+`ParseLayout` takes the layout first, like `time.Parse`. Calendar fields use Bikram
+Sambat (BS), so a date such as 32 Jestha is valid in years when Jestha has 32 days.
+
+```go
+const layout = "Jan 2, 2006 at 3:04pm (MST)"
+nt, err := nepalitime.ParseLayout(layout, "Jes 32, 2081 at 6:05pm (NPT)")
+if err != nil {
+    panic(err)
+}
+
+fmt.Println(nt.FormatLayout(time.DateOnly))                 // 2081-02-32
+fmt.Println(nt.FormatLayout("Monday, 2 January 2006"))       // Friday, 32 Jestha 2081
+fmt.Println(nt.FormatLayout("15:04 -07:00"))                // 18:05 +05:45
+fmt.Println(nt.GetEnglishTime().Format(time.DateOnly))      // 2024-06-14
+```
+
+- Parsing requires a year. `2006` reads four digits and `06` reads `00`–`99` as 2000–2099 BS. Omitted month and day default to 1; `002` and `__2` count days from 1 Baisakh.
+- `January` uses full Nepali month names. `Jan` uses `Bai`, `Jes`, `Asa`, `Shr`, `Bhd`, `Asw`, `Kar`, `Man`, `Pou`, `Mag`, `Fal`, `Cha`. `Mon` and `Monday` use English weekday names.
+- Times default to `Asia/Kathmandu`. An explicit offset or `Z` converts the result to Nepal time, which can change the date. `MST` accepts `NPT`, `UTC`, `GMT` and numeric names such as `+0545`.
+- Invalid dates, conflicting offsets and nonexistent local times return a `*time.ParseError`. For example, on 17 Poush 2042 (1 January 1986) clocks advanced to 00:15. The date alone is valid, but `00:05` on that date is not a valid Nepal time.
+- Use `nt.GetEnglishTime().Format(time.RFC3339)` for a Gregorian timestamp to send to other systems. `nt.FormatLayout(time.RFC3339)` uses the same layout with a **BS** date.
+
+Both conversion directions cover 1 Baisakh 2000 through 30 Chaitra 2099 BS
+(14 April 1943 through 13 April 2043). The table includes [provisional future
+dates](https://github.com/opensource-nepal/node-nepali-datetime/issues/121).
+
 #### Date Directives
 
 | Directive | Meaning                                                  | Example                                  |
 |-----------|----------------------------------------------------------|------------------------------------------|
-| `%d`      | Day of the month as a zero-padded decimal number.        | 01, 02, …, 31                            |
-| `%-d`     | Day of the month as a decimal number.                    | 1, 2, …, 31                              |
+| `%d`      | Day of the month as a zero-padded decimal number.        | 01, 02, …, 32                            |
+| `%-d`     | Day of the month as a decimal number.                    | 1, 2, …, 32                              |
 | `%m`      | Month as a zero-padded decimal number.                   | 01, 02, …, 12                            |
 | `%-m`     | Month as a decimal number.                               | 1, 2, …, 12                              |
 | `%B`      | Month as a string                                        | Baisakh, Jestha, ..., Chaitra            |

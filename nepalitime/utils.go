@@ -2,11 +2,18 @@ package nepalitime
 
 import (
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/opensource-nepal/go-nepali/constants"
 	"github.com/opensource-nepal/go-nepali/dateConverter"
 )
+
+// Reuse Kathmandu's timezone rules across conversions instead of loading
+// the same zoneinfo file for each parsed value.
+var loadNepaliLocation = sync.OnceValues(func() (*time.Location, error) {
+	return time.LoadLocation(constants.Timezone)
+})
 
 // Date returns the Time corresponding to
 //
@@ -17,14 +24,22 @@ func Date(year, month, day, hour, min, sec, nsec int) (*NepaliTime, error) {
 		return nil, err
 	}
 
+	location, err := loadNepaliLocation()
+	if err != nil {
+		return nil, err
+	}
 	englishTime := time.Date(englishDate[0], time.Month(englishDate[1]), englishDate[2],
-		hour, min, sec, nsec, GetNepaliLocation())
+		hour, min, sec, nsec, location)
 	return &NepaliTime{year, month, day, &englishTime}, nil
 }
 
 // FromEnglishTime Converts Time object to NepaliTime
 func FromEnglishTime(englishTime time.Time) (*NepaliTime, error) {
-	englishTime = englishTime.In(GetNepaliLocation())
+	location, err := loadNepaliLocation()
+	if err != nil {
+		return nil, err
+	}
+	englishTime = englishTime.In(location)
 	enYear, enMonth, enDay := englishTime.Date()
 	englishDate, err := dateConverter.EnglishToNepali(enYear, int(enMonth), enDay)
 	if err != nil {
@@ -65,7 +80,6 @@ func GetCurrentEnglishTime() time.Time {
 
 // GetNepaliLocation Returns location for Asia/Kathmandu (constants.Timezone)
 func GetNepaliLocation() *time.Location {
-	location, _ := time.LoadLocation(constants.Timezone)
-	// ignoring error since location with Asia/Kathmandu will not fail.
+	location, _ := loadNepaliLocation()
 	return location
 }
